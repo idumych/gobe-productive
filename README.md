@@ -189,6 +189,7 @@ folder out of the image first (Haiku can mount it), and choose that.
 | Linux x86_64, X11 | The AppImage (Xvfb and Openbox): unpacked the original from its installer, opened a document, typed, saved, quit and reopened it, Edit Styles from the style menu; opened a PNG as an image document |
 | Linux, Wayland | Started on headless sway (x86_64 and aarch64): the window appears |
 | Linux aarch64, X11 | Started on an arm64 machine: the window appears |
+| VitruvianOS 0.7.0 (amd64, and 0.7.0+git264 emulated arm64) | 1.0.2-2: installed the .deb, launched (it asks for the original Gobe Productive 2.0), quit with a clean log |
 | VitruvianOS 0.6.3 (amd64) | Installed the .deb on a fresh installation (QEMU/KVM), unpacked the original from its installer, opened a document, typed, saved and quit, reopened it, Edit Styles; opened a PNG as an image document |
 | VitruvianOS 0.6.3 (arm64) | Installed the .deb on a fresh installation (emulated QEMU), unpacked the original from its installer, opened a document |
 | Renku OS | Not tried; the Haiku package should install there |
