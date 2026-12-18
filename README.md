@@ -136,8 +136,8 @@ formats and dialogs; 1.0.0 was the whole of Gobe Productive.
 | Haiku R1/beta6, Renku OS (x86_64) | [gobeproductive-1.0.2-1-x86_64.hpkg](https://github.com/idumych/gobe-productive/releases/download/v1.0.2/gobeproductive-1.0.2-1-x86_64.hpkg) | `pkgman install ./gobeproductive-1.0.2-1-x86_64.hpkg` |
 | Linux, glibc 2.39+ (x86_64) | [GobeProductive-1.0.2-x86_64.AppImage](https://github.com/idumych/gobe-productive/releases/download/v1.0.2/GobeProductive-1.0.2-x86_64.AppImage) | `chmod +x GobeProductive-1.0.2-x86_64.AppImage`, then run it |
 | Linux, glibc 2.39+ (aarch64) | [GobeProductive-1.0.2-aarch64.AppImage](https://github.com/idumych/gobe-productive/releases/download/v1.0.2/GobeProductive-1.0.2-aarch64.AppImage) | `chmod +x GobeProductive-1.0.2-aarch64.AppImage`, then run it |
-| VitruvianOS 0.6 (amd64) | [gobeproductive_1.0.2-2_amd64.deb](https://github.com/idumych/gobe-productive/releases/download/v1.0.2/gobeproductive_1.0.2-2_amd64.deb) | `sudo apt install ./gobeproductive_1.0.2-2_amd64.deb` |
-| VitruvianOS 0.6 (arm64) | [gobeproductive_1.0.2-2_arm64.deb](https://github.com/idumych/gobe-productive/releases/download/v1.0.2/gobeproductive_1.0.2-2_arm64.deb) | `sudo apt install ./gobeproductive_1.0.2-2_arm64.deb` |
+| VitruvianOS 0.7 (amd64) | [gobeproductive_1.0.2-2_amd64.deb](https://github.com/idumych/gobe-productive/releases/download/v1.0.2/gobeproductive_1.0.2-2_amd64.deb) | 0.7.0 (git250) |
+| VitruvianOS 0.7 (arm64) | [gobeproductive_1.0.2-2_arm64.deb](https://github.com/idumych/gobe-productive/releases/download/v1.0.2/gobeproductive_1.0.2-2_arm64.deb) | 0.7.0+git264, emulated arm64 |
 
 Checksums and release notes are on the
 [release page](https://github.com/idumych/gobe-productive/releases/tag/v1.0.2).
