@@ -1,121 +1,90 @@
 #!/bin/sh
-# make-sdk.sh — builds a link-time SDK for VitruvianOS 0.6.2 (headers, libbe, libroot,
-# libtracker, libtranslation, libtextencoding, and the rc/xres/resattr resource tools), so an
-# app can be compiled, linked and packaged as a .deb without a VitruvianOS machine.
+# make-sdk.sh — a link-time SDK for VitruvianOS 0.7.0 from V\OS's own packages (vos for the
+# libraries, vos-dev for headers and vos.pc, vos-buildtools for rc/xres/resattr), so an app can
+# be compiled, linked and packaged as a .deb without a VitruvianOS machine.
 #
 #   sh tools/vos-sdk/make-sdk.sh [WORK_DIR]        (default ./.vos-sdk)
 #   . WORK_DIR/sdk/env.sh && make deb
 #
-# Runs natively on amd64 or arm64 Debian trixie (VitruvianOS's userland, glibc 2.41), with the
-# apt packages listed in .github/workflows/deb.yml. GitHub's ubuntu-24.04 and ubuntu-24.04-arm
-# runners, each in a debian:trixie container, build both architectures.
+# Needs curl, sha256sum and dpkg-deb (Arch: pacman -S dpkg). Runs on amd64 or arm64; for the
+# release .debs, build in Debian trixie (V\OS's userland, glibc 2.41), as deb.yml does.
 #
 # None of these libraries go into the package: the app uses the ones installed on
-# VitruvianOS. The link proves every symbol the app needs is exported by 0.6.2.
-# Adapted from Folio's and ivpn-vitruvian's make-sdk.sh.
+# VitruvianOS. The link proves every symbol the app needs is exported by 0.7.0.
 set -eu
 
-VOS_TAG=0.6.2
-HERE=$(cd "$(dirname "$0")" && pwd)
+VOS_VERSION=0.7.0
+# The repo has no release suite, only nightlies, and it keeps one build of each package,
+# so take whichever 0.7.x build its index has now, checked against the index's SHA-256.
+# The .deb still requires only vos (>= 0.7.0) (build-deb.sh): the release test on 0.7.0's
+# own image catches a symbol that only newer builds have.
+REPO=https://repo.v-os.dev
 WORK=$(mkdir -p "${1:-.vos-sdk}" && cd "${1:-.vos-sdk}" && pwd)
-SRC=$WORK/src
 SDK=$WORK/sdk
-LINKDEPS=$WORK/linkdeps
-JOBS=$(nproc 2>/dev/null || echo 4)
 
-case "$(dpkg --print-architecture)" in
-	amd64) ARCH=amd64; LD_SO=/lib64/ld-linux-x86-64.so.2 ;;
-	arm64) ARCH=arm64; LD_SO=/lib/ld-linux-aarch64.so.1 ;;
-	*) echo "make-sdk: unsupported architecture $(dpkg --print-architecture)" >&2; exit 1 ;;
+case "$(uname -m)" in
+	x86_64) ARCH=amd64 ;;
+	aarch64) ARCH=arm64 ;;
+	*) echo "make-sdk: unsupported architecture $(uname -m)" >&2; exit 1 ;;
 esac
 
-say() { printf '\n== %s\n' "$*"; }
+# "sha256 pool-path version" for vos, vos-dev and vos-buildtools
+SUMS=$(curl -fsSL "$REPO/dists/stable-nightly/main/binary-$ARCH/Packages.gz" | gunzip |
+	awk -v RS= -F'\n' -v want="${VOS_VERSION%.*}." '
+	{ p = f = v = h = ""
+	  for (i = 1; i <= NF; i++) {
+		if ($i ~ /^Package: /) p = substr($i, 10)
+		if ($i ~ /^Filename: /) f = substr($i, 11)
+		if ($i ~ /^Version: /) v = substr($i, 10)
+		if ($i ~ /^SHA256: /) h = substr($i, 9) }
+	  if (p ~ /^vos(-dev|-buildtools)?$/ && index(v, want) == 1) print h, f, v }')
+[ "$(echo "$SUMS" | grep -c .)" = 3 ] && [ "$(echo "$SUMS" | cut -d' ' -f3 | sort -u | wc -l)" = 1 ] || {
+	echo "make-sdk: no single $VOS_VERSION build of vos, vos-dev and vos-buildtools in the index:" >&2
+	echo "$SUMS" >&2; exit 1; }
+VOS_DEB=$(echo "$SUMS" | head -1 | cut -d' ' -f3)
 
-say "VitruvianOS $VOS_TAG source"
-mkdir -p "$SRC"
-if [ ! -d "$SRC/vos/.git" ]; then
-	git clone -q --depth 1 --branch "$VOS_TAG" \
-		https://github.com/VitruvianOS/Vitruvian.git "$SRC/vos"
-	git -C "$SRC/vos" submodule update --init --depth 1 src/system/kernel/nexus
+rm -rf "$SDK" "$WORK/root"; mkdir -p "$WORK/debs" "$WORK/root" "$SDK/lib" "$SDK/bin"
+echo "$SUMS" | while read -r sum path version; do
+	deb=$WORK/debs/${path##*/}
+	[ -f "$deb" ] || curl -fsSL -o "$deb" "$REPO/$path"
+	echo "$sum  $deb" | sha256sum -c --quiet
+	dpkg-deb -x "$deb" "$WORK/root"
+done
+
+R=$WORK/root
+cp -a "$R/usr/include" "$SDK/include"
+# vos-dev's private headers (Tracker, app_server, AboutWindow.h…): apps that need them
+# use $VOS_PRIVATE, which is /system/develop/headers/private on V\OS itself.
+cp -a "$R/system/develop/headers/private" "$SDK/include/private"
+cp -a "$R"/lib/lib*.so* "$R"/usr/lib/lib*.so "$R"/lib/*.a "$SDK/lib/"
+cp "$R"/usr/lib/vos/buildtools/rc "$R"/usr/lib/vos/buildtools/xres \
+	"$R"/usr/lib/vos/buildtools/resattr "$SDK/bin/"
+# shortcut: 0.7.0's arm64 vos-buildtools holds x86-64 binaries (Vitruvian#351), so arm64 builds rc, xres and
+# resattr from the tag's source (needs git cmake ninja-build bison flex libfl-dev
+# zlib1g-dev); drop this once the arm64 package is native.
+if [ "$ARCH" = arm64 ]; then
+	[ -d "$WORK/src" ] || git clone -q --depth 1 --branch "$VOS_VERSION" \
+		https://github.com/VitruvianOS/Vitruvian.git "$WORK/src"
+	mkdir -p "$WORK/src/buildtools"
+	( cd "$WORK/src/buildtools" &&
+	  cmake -DBUILDTOOLS_MODE=1 -DVOS_DYNAMIC_LINKER=/lib/ld-linux-aarch64.so.1 .. -GNinja &&
+	  ninja )
+	B=$WORK/src/buildtools/src/bin
+	cp "$B/rc/rc" "$B/xres" "$B/resattr" "$SDK/bin/"
 fi
-git -C "$SRC/vos" diff --quiet && git -C "$SRC/vos" apply "$HERE/vos-$VOS_TAG-linkonly.patch"
-CMAKE_OPTS="-DVOS_DYNAMIC_LINKER=$LD_SO"
+sed -e "s|^prefix=.*|prefix=$SDK|" -e "s|^libdir=.*|libdir=$SDK/lib|" \
+	-e "s|-I/usr/include|-I$SDK/include|g" -e "s|^Version: *$|Version: $VOS_VERSION|" \
+	"$R"/usr/lib/*/pkgconfig/vos.pc > "$SDK/lib/vos.pc"
 
-say "Buildtools (rc, xres, resattr)"
-if [ ! -x "$SRC/vos/buildtools/src/bin/xres" ]; then
-	mkdir -p "$SRC/vos/buildtools"
-	( cd "$SRC/vos/buildtools"
-	  cmake -DBUILDTOOLS_MODE=1 $CMAKE_OPTS .. -GNinja > /dev/null
-	  ninja -j"$JOBS" > /dev/null )
-fi
-
-# libtracker links libgame (game kit), and libgame links libmedia2, which needs PipeWire and
-# GStreamer. Placeholders with the real names stand in so libtracker links; the one symbol
-# libtracker takes from libgame is defined.
-mkdir -p "$LINKDEPS"
-if [ ! -e "$LINKDEPS/libmedia2.so" ]; then
-	echo '' > "$WORK/empty.c"
-	gcc -shared -fPIC -Wl,-soname,libmedia2.so "$WORK/empty.c" -o "$LINKDEPS/libmedia2.so"
-	printf '#include <stdint.h>\nvoid set_mouse_position(int32_t, int32_t) {}\n' > "$WORK/game.cpp"
-	g++ -shared -fPIC -Wl,-soname,libgame.so "$WORK/game.cpp" -o "$LINKDEPS/libgame.so"
-fi
-
-say "libroot, libbe, libtranslation, libtracker, libopengl ($ARCH)"
-G=$SRC/vos/generated
-mkdir -p "$G"
-( cd "$G"
-  cmake -DCMAKE_BUILD_TYPE=Release -DBUILDTOOLS_DIR=../buildtools \
-	-DHOST_KERNEL="$(uname -r)" -DKERNEL_RELEASE="$(uname -r)" \
-	-DVITRUVIAN_TARGET_ARCH=$ARCH $CMAKE_OPTS \
-	-DCMAKE_SHARED_LINKER_FLAGS="-L$LINKDEPS" .. -GNinja > /dev/null
-  LIBRARY_PATH=$LINKDEPS ninja -j"$JOBS" root be translation tracker opengl )
-
-say "SDK in $SDK"
-rm -rf "$SDK"; mkdir -p "$SDK/include/vos" "$SDK/lib" "$SDK/bin" "$SDK/linkdeps"
-( cd "$SRC/vos/headers" && tar cf - --exclude=./private --exclude=./libs \
-	--exclude=./tools . ) | tar xf - -C "$SDK/include/vos"
-cp "$G/src/system/libroot.so" "$G/src/kits/libbe.so" \
-	"$G/src/kits/tracker/libtracker.so" "$G/src/kits/translation/libtranslation.so" \
-	"$G/src/kits/textencoding/libtextencoding.so" "$G/src/kits/opengl/libopengl.so" \
-	"$SDK/lib/"
-cp -a "$LINKDEPS"/*.so "$SDK/linkdeps/"
-B=$SRC/vos/buildtools/src/bin
-cp "$B/rc/rc" "$B/xres" "$B/resattr" "$SDK/bin/"
-ls "$SDK/lib" "$SDK/bin"
-
-# vos.pc the way newer VitruvianOS (vos-dev) generates it
-python3 - "$SRC/vos" "$SDK" "$ARCH" <<'EOF'
-import re, sys
-vos, sdk, arch = sys.argv[1:]
-s = open(vos + '/build/headers.cmake').read()
-body = s[s.index('PUBLIC_HEADERS'):]
-body = body[:body.index(')')]
-flags = []
-for d in re.findall(r'"([^"]+)"', body):
-    d = d.rstrip('/').replace('os/arch/x86_64', 'os/arch/' + ('arm64' if arch == 'arm64' else 'x86_64'))
-    f = '-I${includedir}' if d == 'headers' else '-I${includedir}/' + d[len('headers/'):]
-    if f not in flags:
-        flags.append(f)
-flags += ['-I${includedir}/build', '-I${includedir}/build/config_headers',
-          '-I${includedir}/config', '-include LinuxBuildCompatibility.h']
-open(sdk + '/lib/vos.pc', 'w').write(f"""prefix={sdk}
-includedir=${{prefix}}/include/vos
-libdir=${{prefix}}/lib
-
-Name: vos
-Description: VitruvianOS 0.6.2 link-time SDK ({arch})
-Version: 0.6.2
-Libs: -L${{libdir}} -lbe -lroot
-Cflags: {' '.join(flags)}
-""")
-EOF
-
+# libbe needs libnm, libre, libvpx and ICU 76, which a build machine needn't have: leave
+# them to the V\OS the app runs on. The app's own undefined symbols still fail the link.
 cat > "$SDK/env.sh" <<EOF
 # source me: . $SDK/env.sh
 export PATH="$SDK/bin:\$PATH"
 export PKG_CONFIG_PATH="$SDK/lib"
-export LDFLAGS="-L$SDK/lib -Wl,-rpath-link=$SDK/lib:$SDK/linkdeps"
-export VOS_VERSION=$VOS_TAG
+export LDFLAGS="-L$SDK/lib -Wl,-rpath-link=$SDK/lib -Wl,--unresolved-symbols=ignore-in-shared-libs"
+export VOS_VERSION=$VOS_VERSION
+export VOS_PRIVATE=$SDK/include/private
 EOF
-say "done ($ARCH)"
+echo "VitruvianOS $VOS_VERSION SDK ($ARCH, build $VOS_DEB) in $SDK"
 echo "Use it with:   . $SDK/env.sh && make deb"

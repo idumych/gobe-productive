@@ -1,3 +1,9 @@
+gobeproductive (1.0.2-2) unstable; urgency=medium
+
+  * Rebuilt for VitruvianOS 0.7: installs on any 0.7 build.
+
+ -- Ian <idumych@gmail.com>  Fri, 18 Dec 2026 21:41:24 +0000
+
 gobeproductive (1.0.2-1) unstable; urgency=medium
 
   * VitruvianOS again, with everything since 0.2.1: the whole suite as
